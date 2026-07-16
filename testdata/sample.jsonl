@@ -1,0 +1,6 @@
+{"type":"session_start","ts":"2025-01-15T09:00:00Z","project":"prod-deploy","shell":"zsh","cwd":"/app"}
+{"type":"command","ts":"2025-01-15T09:01:00Z","cmd":"kubectl apply -f deploy.yaml","stdout":"deployment.apps/api configured","stderr":"","exit_code":0,"duration_ms":312,"cwd":"/app"}
+{"type":"note","ts":"2025-01-15T09:02:00Z","body":"Had to scale replicas to 0 first","position":"before"}
+{"type":"command","ts":"2025-01-15T09:03:00Z","cmd":"kubectl rollout status deployment/api","stdout":"deployment \"api\" successfully rolled out","stderr":"","exit_code":0,"duration_ms":4210,"cwd":"/app"}
+{"type":"note","ts":"2025-01-15T09:04:00Z","body":"Rollout took longer than expected — watched it with -w","position":"after"}
+{"type":"session_end","ts":"2025-01-15T09:10:00Z"}
