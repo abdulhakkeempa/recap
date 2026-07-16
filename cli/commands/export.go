@@ -26,6 +26,19 @@ func newExportCmd(s store.Store) *cobra.Command {
 		RunE: func(cmd *cobra.Command, args []string) error {
 			format, _ := cmd.Flags().GetString("format")
 
+			// If --format was not explicitly set, show the interactive picker.
+			if !cmd.Flags().Changed("format") {
+				picked, err := ui.PickFormat()
+				if err != nil {
+					return err
+				}
+				if picked == "" {
+					// User cancelled (q / ctrl+c).
+					return nil
+				}
+				format = picked
+			}
+
 			exporter, ok := exporters[format]
 			if !ok {
 				ui.PrintError(fmt.Sprintf("unknown format %q — supported: markdown, html, txt", format))
