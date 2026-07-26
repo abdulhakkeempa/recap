@@ -1,0 +1,13 @@
+#!/bin/sh
+# Pre-commit hook — runs the full test suite before every commit.
+# Install via: make hooks  (or copy to .git/hooks/pre-commit manually)
+set -e
+
+echo "==> running tests..."
+go test ./... || {
+  echo ""
+  echo "ERROR: tests failed. Commit aborted."
+  echo "       Fix the failures above, then commit again."
+  exit 1
+}
+echo "==> all tests passed."
