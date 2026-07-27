@@ -3,6 +3,7 @@ package commands
 import (
 	"fmt"
 	"os"
+	"strings"
 
 	"github.com/abdulhakkeempa/recap/internal/recorder"
 	"github.com/abdulhakkeempa/recap/internal/store"
@@ -34,7 +35,10 @@ func newRecordCmd(s store.Store) *cobra.Command {
 			}
 
 			// Skip the recap record call itself to avoid self-recording.
-			if len(cmdStr) >= 5 && cmdStr[:5] == "recap" {
+			// Match both bare "recap ..." and full-path "/usr/local/bin/recap ..."
+			// invocations so the guard works regardless of how the binary is called.
+			fields := strings.Fields(cmdStr)
+			if len(fields) > 0 && (fields[0] == "recap" || strings.HasSuffix(fields[0], "/recap")) {
 				return nil
 			}
 
