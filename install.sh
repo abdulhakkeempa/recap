@@ -45,7 +45,16 @@ TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
 
 curl -fsSL "$URL" | tar -xz -C "$TMP"
-install -m 755 "$TMP/recap" "$BIN_DIR/recap"
+
+if install -m 755 "$TMP/recap" "$BIN_DIR/recap" 2>/dev/null; then
+  : # success
+elif command -v sudo >/dev/null 2>&1; then
+  echo "==> Permission denied — retrying with sudo..."
+  sudo install -m 755 "$TMP/recap" "$BIN_DIR/recap"
+else
+  echo "error: cannot write to ${BIN_DIR}. Re-run with sufficient privileges or set RECAP_INSTALL_DIR to a writable path." >&2
+  exit 1
+fi
 
 echo "==> Binary installed to ${BIN_DIR}/recap"
 
@@ -76,7 +85,7 @@ if [ -z "$RC_FILE" ]; then
 else
   # check if already present to avoid duplicates
   if grep -qF "recap init" "$RC_FILE" 2>/dev/null; then
-    echo "==> Shell integration already present in ${RC_FILE} — skpping."
+    echo "==> Shell integration already present in ${RC_FILE} — skipping."
   else
     printf '\n# recap shell integration\n%s\n' "$INIT_LINE" >> "$RC_FILE"
     echo "==> Shell integration added to ${RC_FILE}"
