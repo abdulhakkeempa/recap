@@ -1,8 +1,13 @@
+<img width="700" height="300" alt="image" src="https://github.com/user-attachments/assets/0dab2969-c370-43c8-9e32-9a574c617d28" />
+
+
 # recap
 
 > Record terminal sessions. Export them as documentation.
 
 ---
+
+
 
 ## The problem
 
