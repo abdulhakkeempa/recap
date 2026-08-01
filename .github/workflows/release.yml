@@ -5,6 +5,13 @@ on:
     tags:
       - "v*"
 
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag to run against"
+        required: true
+        type: string
+
 permissions:
   contents: write
 
@@ -35,17 +42,18 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
   # ── 2. Verify install.sh + binary on each target platform ─────────────────
-  # This job runs AFTER the release is published and tests that the exact
-  # binary users will download via install.sh works end-to-end.
+  # Simulates the full user journey end-to-end:
+  #   install.sh  →  source ~/.bashrc  →  recap start  →  type real commands
+  #   →  recap stop  →  recap export  →  verify output contains those commands
   # The release is only considered successful when this job passes.
   post-release-verify:
     name: Verify install (${{ matrix.os.label }})
-    needs: goreleaser          # wait for GoReleaser to publish the release
+    needs: goreleaser
     runs-on: ${{ matrix.os.runner }}
     container: ${{ matrix.os.container }}
 
     strategy:
-      fail-fast: false         # report both platforms independently
+      fail-fast: false         # report all platforms independently
       matrix:
         os:
           - label: ubuntu-24.04
@@ -57,25 +65,66 @@ jobs:
             # Public UBI9 minimal image — no auth required.
             container: registry.access.redhat.com/ubi9/ubi-minimal:latest
 
+          - label: macos-arm64
+            runner: macos-latest   # macos-14, Apple Silicon (arm64)
+            container: ""
+
     steps:
       - name: Install tools (UBI minimal only)
         if: matrix.os.container != ''
-        # curl + tar are needed for install.sh; git/bash for the test script
-        run: microdnf install -y git tar gzip curl bash
+        # curl is pre-installed in UBI minimal as curl-minimal; tar/gzip/bash are needed
+        run: microdnf install -y tar gzip bash
 
-      - name: Checkout (for test/integration.sh)
-        uses: actions/checkout@v4
-
-      # Install the binary exactly as a real user would, pointing
-      # RECAP_INSTALL_DIR at a writable path so sudo is not needed in CI.
+      # ── Step 1: Install exactly as a real user would ───────────────────────
+      # install.sh downloads the binary and appends
+      #   source <(recap init bash)
+      # to ~/.bashrc — the same line a user would add themselves.
       - name: Install via install.sh
         env:
           RECAP_INSTALL_DIR: /usr/local/bin
         run: |
           curl -fsSL https://raw.githubusercontent.com/${{ github.repository }}/main/install.sh | sh
 
-      - name: Confirm binary is on PATH and prints version
-        run: recap --help
+      # ── Step 2: Run a realistic session in an interactive bash shell ───────
+      # bash -i loads ~/.bashrc, which sources the recap hooks installed above.
+      # The DEBUG trap and PROMPT_COMMAND then fire automatically for every
+      # command typed — no recap record calls anywhere in this script.
+      - name: Run realistic user session (start → type commands → stop)
+        run: |
+          bash -i -c '
+            recap start my-project
 
-      - name: Run integration tests against installed binary
-        run: RECAP_BIN=recap bash test/integration.sh
+            git --version
+            echo "hello from recap"
+            ls /tmp
+
+            recap stop
+          '
+
+      # ── Step 3: Export and verify ──────────────────────────────────────────
+      - name: Export session as markdown
+        run: recap export my-project --format markdown
+
+      - name: Verify exported markdown contains the commands that were typed
+        run: |
+          EXPORT_FILE=$(find ~/.recap/exports -name "my-project*.md" | head -1)
+
+          if [ -z "$EXPORT_FILE" ]; then
+            echo "ERROR: no markdown export file found under ~/.recap/exports" >&2
+            exit 1
+          fi
+          echo "Export file: $EXPORT_FILE"
+          echo ""
+
+          ALL_PASS=true
+          for cmd in "git --version" "echo" "ls /tmp"; do
+            if grep -q "$cmd" "$EXPORT_FILE"; then
+              echo "  PASS  export contains: $cmd"
+            else
+              echo "  FAIL  export missing:  $cmd" >&2
+              ALL_PASS=false
+            fi
+          done
+
+          echo ""
+          $ALL_PASS && echo "All recorded commands found in export." || exit 1
