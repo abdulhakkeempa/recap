@@ -2,8 +2,19 @@
 # Source this in your ~/.zshrc:
 #   eval "$(recap init zsh)"
 
+# Portable millisecond timestamp: uses GNU date on Linux, falls back to
+# second-precision on macOS/BSD (avoids requiring perl Time::HiRes).
+_recap_ms() {
+  local t
+  t=$(date +%s%3N 2>/dev/null)
+  case "$t" in
+    *N*) printf '%s000' "$(date +%s)" ;;
+    *)   printf '%s' "$t" ;;
+  esac
+}
+
 _recap_preexec() {
-  RECAP_CMD_START=$(perl -MTime::HiRes=time -e 'printf "%d\n", time()*1000')
+  RECAP_CMD_START=$(_recap_ms)
   RECAP_CMD="$1"
 }
 

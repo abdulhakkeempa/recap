@@ -9,6 +9,7 @@ permissions:
   contents: write
 
 jobs:
+  # ── 1. Publish release artifacts ──────────────────────────────────────────
   goreleaser:
     name: GoReleaser
     runs-on: ubuntu-latest
@@ -32,3 +33,49 @@ jobs:
           args: release --clean
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  # ── 2. Verify install.sh + binary on each target platform ─────────────────
+  # This job runs AFTER the release is published and tests that the exact
+  # binary users will download via install.sh works end-to-end.
+  # The release is only considered successful when this job passes.
+  post-release-verify:
+    name: Verify install (${{ matrix.os.label }})
+    needs: goreleaser          # wait for GoReleaser to publish the release
+    runs-on: ${{ matrix.os.runner }}
+    container: ${{ matrix.os.container }}
+
+    strategy:
+      fail-fast: false         # report both platforms independently
+      matrix:
+        os:
+          - label: ubuntu-24.04
+            runner: ubuntu-24.04
+            container: ""
+
+          - label: rhel-ubi9
+            runner: ubuntu-24.04
+            # Public UBI9 minimal image — no auth required.
+            container: registry.access.redhat.com/ubi9/ubi-minimal:latest
+
+    steps:
+      - name: Install tools (UBI minimal only)
+        if: matrix.os.container != ''
+        # curl + tar are needed for install.sh; git/bash for the test script
+        run: microdnf install -y git tar gzip curl bash
+
+      - name: Checkout (for test/integration.sh)
+        uses: actions/checkout@v4
+
+      # Install the binary exactly as a real user would, pointing
+      # RECAP_INSTALL_DIR at a writable path so sudo is not needed in CI.
+      - name: Install via install.sh
+        env:
+          RECAP_INSTALL_DIR: /usr/local/bin
+        run: |
+          curl -fsSL https://raw.githubusercontent.com/${{ github.repository }}/main/install.sh | sh
+
+      - name: Confirm binary is on PATH and prints version
+        run: recap --help
+
+      - name: Run integration tests against installed binary
+        run: RECAP_BIN=recap bash test/integration.sh

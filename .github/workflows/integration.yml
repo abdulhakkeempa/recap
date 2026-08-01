@@ -1,0 +1,50 @@
+name: Integration
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  integration:
+    name: Integration (${{ matrix.os.label }})
+    runs-on: ${{ matrix.os.runner }}
+    container: ${{ matrix.os.container }}
+
+    strategy:
+      fail-fast: false       # run both platforms even if one fails
+      matrix:
+        os:
+          - label: ubuntu-24.04
+            runner: ubuntu-24.04
+            container: ""    # use the native runner — no container needed
+
+          - label: rhel-ubi9
+            runner: ubuntu-24.04
+            # Public UBI9 minimal image — no registry.redhat.io auth required.
+            container: registry.access.redhat.com/ubi9/ubi-minimal:latest
+
+    steps:
+      - name: Install git + tools (UBI minimal only)
+        if: matrix.os.container != ''
+        # ubi-minimal ships microdnf; git/tar/gzip are needed for checkout + Go setup
+        run: microdnf install -y git tar gzip
+
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Run unit tests
+        run: go test -race -count=1 ./...
+
+      - name: Build binary
+        run: go build -o recap ./cmd/recap
+
+      - name: Run integration tests
+        run: RECAP_BIN=./recap bash test/integration.sh
