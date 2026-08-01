@@ -28,8 +28,8 @@ jobs:
     steps:
       - name: Install git + tools (UBI minimal only)
         if: matrix.os.container != ''
-        # ubi-minimal ships microdnf; git/tar/gzip are needed for checkout + Go setup
-        run: microdnf install -y git tar gzip
+        # ubi-minimal ships microdnf; gcc is required for go test -race (CGO)
+        run: microdnf install -y git tar gzip gcc
 
       - name: Checkout
         uses: actions/checkout@v4
