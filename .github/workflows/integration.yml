@@ -44,7 +44,7 @@ jobs:
         run: go test -race -count=1 ./...
 
       - name: Build binary
-        run: go build -o recap ./cmd/recap
+        run: go build -buildvcs=false -o recap ./cmd/recap
 
       - name: Run integration tests
         run: RECAP_BIN=./recap bash test/integration.sh
